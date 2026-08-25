@@ -26,7 +26,8 @@ def hostport(text, default_port):
 def make_link(args, call):
     return link_mod.Modem73Link(call, args.profile,
                                 hostport(args.kiss, 8001), hostport(args.control, 8073),
-                                csma=not args.no_csma, log=stamp)
+                                csma=(False if args.no_csma else
+                                      True if args.csma else None), log=stamp)
 
 
 def main():
@@ -39,8 +40,11 @@ def main():
                     help="modem73 mode profile")
     ap.add_argument("--kiss", default="127.0.0.1:8001")
     ap.add_argument("--control", default="127.0.0.1:8073")
-    ap.add_argument("--no-csma", action="store_true")
-    ap.add_argument("--tries", type=int, default=6,
+    ap.add_argument("--csma", action="store_true",
+                    help="force CSMA on in the modem (default: leave the modem alone)")
+    ap.add_argument("--no-csma", action="store_true",
+                    help="force CSMA off in the modem")
+    ap.add_argument("--tries", type=int, default=3,
                     help="how many times a request is retransmitted before giving up")
     ap.add_argument("--db", default="forum.db")
     ap.add_argument("--http", default="127.0.0.1:8080")

@@ -15,15 +15,17 @@ SCALE = ("html{font-size:20px}"
          ".anim{animation:slide 1.4s linear infinite}")
 POLL = """<script>
 (function(){var b=document.getElementById('pb'),h=document.getElementById('ph'),
-d=document.getElementById('pd');function t(){fetch('/progress').then(function(r){
+d=document.getElementById('pd'),a=document.getElementById('pa');
+function t(){fetch('/progress').then(function(r){
 return r.json()}).then(function(j){if(!j.active){location.reload();return}
 if(j.frac<0){b.className='h-3 bg-stone-900 anim';b.style.width='20%'}
 else{b.className='h-3 bg-stone-900';b.style.width=(100*j.frac)+'%'}
-h.textContent=j.headline;d.textContent=j.detail;setTimeout(t,1000)}).catch(
+h.textContent=j.headline;d.textContent=j.detail;
+a.textContent='attempt '+j.attempt+' of '+j.tries;setTimeout(t,1000)}).catch(
 function(){setTimeout(t,2000)})}t()})();
 </script>"""
 MODE_ORDER = ["rdm1200", "rdm800", "rdm600", "rdm300",
-              "rdmn300", "rdmn150", "mfsk32", "mfsk16"]
+              "rdmn300", "rdmn150", "mfsk32"]
 MODE_NAMES = {"rdm1200": "RDM-1200", "rdm800": "RDM-800", "rdm600": "RDM-600",
               "rdm300": "RDM-300", "rdmn300": "RDMN-300", "rdmn150": "RDMN-150",
               "mfsk32": "MFSK-32", "mfsk16": "MFSK-16"}
@@ -200,7 +202,7 @@ def waiting(client, label, elapsed, estimate):
     return ('<div class="%s p-5">'
             '<div class="flex justify-between items-baseline mb-3">'
             '<span id="ph" class="text-sm font-medium">%s</span>'
-            '<span class="text-xs text-stone-500">attempt %d of %d</span></div>'
+            '<span id="pa" class="text-xs text-stone-500">attempt %d of %d</span></div>'
             '<div class="h-3 bg-stone-200 overflow-hidden">%s</div>'
             '<div id="pd" class="text-xs text-stone-500 mt-2">%s</div>'
             '<form method="post" action="/cancel" class="mt-4">'
@@ -467,7 +469,9 @@ class Handler(BaseHTTPRequestHandler):
                     c, live[0] if live else "%s: working" % c.peer_call,
                     int(time.time() - started), self.estimate())
                 return self.send_json({"active": bool(c.pend), "frac": frac,
-                                       "headline": head, "detail": detail})
+                                       "headline": head, "detail": detail,
+                                       "attempt": prog.get("attempt", 1) if prog else 1,
+                                       "tries": prog.get("tries", c.tries) if prog else c.tries})
             if parts[0] == "status":
                 return self.render("Status", status_view(self.client, msg))
             if parts[0] == "station":

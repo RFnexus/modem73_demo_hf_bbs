@@ -43,7 +43,7 @@ class Jobs:
 
 
 class Client:
-    def __init__(self, link, call, peer, tries=6, log=print):
+    def __init__(self, link, call, peer, tries=3, log=print):
         self.link = link
         self.call = call.upper()
         self.id = proto.station_id(call)
@@ -178,11 +178,14 @@ class Client:
         return [proto.pack(proto.REQ, self.id, self.peer, conv, i, len(parts), p, raw)
                 for i, p in enumerate(parts)]
 
-    def _wait_time(self, p, expect):
+    def _wait_time(self, p, expect, kind="list"):
+        waits = self.link.profile.get("wait")
+        if waits and kind in waits:
+            return waits[kind]
         pending = expect - len(p["segs"]) if p["total"] else expect
         return max(MIN_TIMEOUT, 4.0 + pending * (self.link.frame_time(True) + 1.0) * 1.6)
 
-    def request(self, obj, expect=3):
+    def request(self, obj, expect=3, kind="list"):
         if not self.link.running:
             return {"ok": False, "err": self.link.error or "modem not connected"}
         obj = dict(obj, a=self.call)
@@ -220,7 +223,7 @@ class Client:
                         self.progress["phase"] = "wait"
                     if p["cancelled"]:
                         break
-                    while p["wake"].wait(self._wait_time(p, expect)):
+                    while p["wake"].wait(self._wait_time(p, expect, kind)):
                         p["wake"].clear()
                         if p["cancelled"]:
                             break
@@ -242,16 +245,16 @@ class Client:
                     self.pend.pop(conv, None)
 
     def list_threads(self, page=0):
-        return self.request({"c": "list", "p": page}, expect=3)
+        return self.request({"c": "list", "p": page}, expect=3, kind="list")
 
     def get_thread(self, tid, page=0):
-        return self.request({"c": "thread", "i": tid, "p": page}, expect=4)
+        return self.request({"c": "thread", "i": tid, "p": page}, expect=4, kind="list")
 
     def post(self, subj, body):
-        return self.request({"c": "post", "s": subj, "b": body}, expect=1)
+        return self.request({"c": "post", "s": subj, "b": body}, expect=1, kind="post")
 
     def reply(self, tid, body):
-        return self.request({"c": "reply", "i": tid, "b": body}, expect=1)
+        return self.request({"c": "reply", "i": tid, "b": body}, expect=1, kind="post")
 
     def info(self):
-        return self.request({"c": "info"}, expect=1)
+        return self.request({"c": "info"}, expect=1, kind="post")

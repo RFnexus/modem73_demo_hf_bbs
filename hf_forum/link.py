@@ -13,9 +13,12 @@ PROFILES = {
     "rdm800": {"modem_type": 2, "big": 10, "small": 11, "airtime": (5.24, 2.68)},
     "rdm600": {"modem_type": 2, "big": 1, "small": 6, "airtime": (7.00, 3.64)},
     "rdm300": {"modem_type": 2, "big": 2, "small": 7, "airtime": (13.80, 7.08)},
-    "rdmn300": {"modem_type": 2, "big": 3, "small": 8, "airtime": (13.80, 7.00)},
-    "rdmn150": {"modem_type": 2, "big": 4, "small": 9, "airtime": (27.48, 13.88)},
-    "mfsk32": {"modem_type": 1, "mfsk_mode": 2, "airtime": (4.42, 4.42)},
+    "rdmn300": {"modem_type": 2, "big": 3, "small": 8, "airtime": (13.80, 7.00),
+                "wait": {"list": 60.0, "post": 75.0}},
+    "rdmn150": {"modem_type": 2, "big": 4, "small": 9, "airtime": (27.48, 13.88),
+                "wait": {"list": 78.0, "post": 97.5}},
+    "mfsk32": {"modem_type": 1, "mfsk_mode": 2, "airtime": (4.42, 4.42),
+               "wait": {"list": 101.4, "post": 126.75}},
     "mfsk16": {"modem_type": 1, "mfsk_mode": 1, "airtime": (4.42, 4.42)},
 }
 KEYUP = 1.2
@@ -153,7 +156,7 @@ class Control:
 
 class Modem73Link:
     def __init__(self, call, profile="rdm600", kiss=("127.0.0.1", 8001),
-                 control=("127.0.0.1", 8073), csma=True, log=print):
+                 control=("127.0.0.1", 8073), csma=None, log=print):
         self.call = call.upper()
         self.name = profile
         self.profile = PROFILES[profile]
@@ -200,8 +203,11 @@ class Modem73Link:
     def _configure(self):
         p = self.profile
         setup = {"cmd": "set_config", "callsign": self.call,
-                 "modem_type": p["modem_type"], "csma_enabled": self.csma,
+                 "modem_type": p["modem_type"],
                  "fragmentation_enabled": False, "tx_blanking_enabled": True}
+        if self.csma is not None:
+            setup["csma_enabled"] = self.csma
+            self.log("setting modem CSMA %s" % ("on" if self.csma else "off"))
         if "mfsk_mode" in p:
             setup["mfsk_mode"] = p["mfsk_mode"]
         else:
