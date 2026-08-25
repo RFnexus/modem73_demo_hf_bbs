@@ -21,7 +21,10 @@ return r.json()}).then(function(j){if(!j.active){location.reload();return}
 if(j.frac<0){b.className='h-3 bg-stone-900 anim';b.style.width='20%'}
 else{b.className='h-3 bg-stone-900';b.style.width=(100*j.frac)+'%'}
 h.textContent=j.headline;d.textContent=j.detail;
-a.textContent='attempt '+j.attempt+' of '+j.tries;setTimeout(t,1000)}).catch(
+a.textContent='attempt '+j.attempt+' of '+j.tries;
+var aa=document.getElementById('aa'),ae=document.getElementById('ae');
+if(aa)aa.textContent=j.attempt+' of '+j.tries;
+if(ae)ae.textContent=j.elapsed+'s';setTimeout(t,1000)}).catch(
 function(){setTimeout(t,2000)})}t()})();
 </script>"""
 MODE_ORDER = ["rdm1200", "rdm800", "rdm600", "rdm300",
@@ -73,11 +76,12 @@ def activity(client):
     if not prog:
         return ('<div class="%s"><div class="%s">ACTIVITY</div>'
                 '<div class="px-3 py-2 text-sm text-stone-500">Idle</div></div>' % (PANEL, CAP))
-    rows = [("Calling", prog.get("peer", "")),
-            ("Attempt", "%d of %d" % (prog.get("attempt", 1), prog.get("tries", 1))),
-            ("Elapsed", "%ds" % int(time.time() - prog.get("since", time.time())))]
+    rows = [("Calling", "", prog.get("peer", "")),
+            ("Attempt", "aa", "%d of %d" % (prog.get("attempt", 1), prog.get("tries", 1))),
+            ("Elapsed", "ae", "%ds" % int(time.time() - prog.get("since", time.time())))]
     body = "".join('<div class="flex justify-between gap-2"><span class="text-stone-500">%s</span>'
-                   '<span class="tabular-nums">%s</span></div>' % (k, esc(v)) for k, v in rows)
+                   '<span class="tabular-nums"%s>%s</span></div>'
+                   % (k, (' id="%s"' % i) if i else "", esc(v)) for k, i, v in rows)
     return ('<div class="%s"><div class="%s">ACTIVITY</div>'
             '<div class="px-3 py-2 space-y-1 text-xs">%s</div>'
             '<form method="post" action="/cancel" class="px-3 pb-3">'
@@ -223,9 +227,10 @@ def progress_of(client, label, elapsed, estimate):
         return (label, "receiving %d of %d segments, about %ds left, %ds elapsed"
                 % (got, total, int(left * ft), elapsed), got / float(total))
     if phase == "tx" and send_total:
-        left = max(0, send_total - sent)
-        return (label, "transmitting frame %d of %d, about %ds left, %ds elapsed"
-                % (min(sent + 1, send_total), send_total, int(left * ft), elapsed),
+        air = getattr(client.link, "tx_ft", 0) or ft
+        left = max(1, send_total - sent)
+        return (label, "transmitting frame %d of %d, about %ds of air time left, %ds elapsed"
+                % (min(sent + 1, send_total), send_total, int(round(left * air)), elapsed),
                 sent / float(send_total))
     return (label, "waiting for %s, usually about %ds, %ds elapsed"
             % (prog.get("peer", "the station"), estimate, elapsed), -1)
@@ -471,7 +476,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"active": bool(c.pend), "frac": frac,
                                        "headline": head, "detail": detail,
                                        "attempt": prog.get("attempt", 1) if prog else 1,
-                                       "tries": prog.get("tries", c.tries) if prog else c.tries})
+                                       "tries": prog.get("tries", c.tries) if prog else c.tries,
+                                       "elapsed": int(time.time() - started)})
             if parts[0] == "status":
                 return self.render("Status", status_view(self.client, msg))
             if parts[0] == "station":

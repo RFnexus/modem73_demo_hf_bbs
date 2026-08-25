@@ -176,6 +176,7 @@ class Modem73Link:
         self.error = ""
         self._rig = {}
         self._rig_at = 0.0
+        self.tx_ft = 0.0
 
     def set_call(self, call):
         self.call = call.upper()
@@ -320,6 +321,7 @@ class Modem73Link:
         with self.tx_lock:
             big = self._needs_big(frames)
             self._set_mode(big)
+            self.tx_ft = self.frame_time(big)
             self.on_tx(0, len(frames))
             for f in frames:
                 self.sock.sendall(kiss_wrap(f))

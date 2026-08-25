@@ -49,23 +49,35 @@ class Server:
     def _schedule_loop(self):
         while self.link.running:
             time.sleep(20)
-            if not self.schedule:
-                continue
-            hour = time.gmtime().tm_hour
-            khz, note = self.scheduled_khz(hour)
-            if khz is None or khz == self.tuned_khz:
-                continue
-            if not self.link.info().get("rigctl"):
-                continue
-            with self.lock:
-                busy = bool(self.txq) or bool(self.inbox.parts)
-            if busy:
-                continue
-            if self.link.set_freq(khz * 1000):
-                self.tuned_khz = khz
-                self.log("schedule: %02d:00 UTC, tuned %d kHz %s" % (hour, khz, note))
-            else:
-                self.log("schedule: failed to tune %d kHz" % khz)
+            try:
+                self._schedule_tick()
+            except Exception as exc:
+                self.log("schedule error: %r" % exc)
+
+    def _schedule_tick(self):
+        if not self.schedule:
+            return
+        hour = time.gmtime().tm_hour
+        khz, note = self.scheduled_khz(hour)
+        if khz is None or khz == self.tuned_khz:
+            return
+        if not self.link.info().get("rigctl"):
+            return
+        with self.lock:
+            busy = bool(self.txq) or bool(self.inbox.parts)
+        if busy:
+            return
+        if self.link.set_freq(khz * 1000):
+            self.tuned_khz = khz
+            self.log("schedule: %02d:00 UTC, tuned %d kHz %s" % (hour, khz, note))
+        else:
+            self.log("schedule: failed to tune %d kHz" % khz)
+
+    def _guarded_sweep(self):
+        try:
+            self._sweep()
+        except Exception as exc:
+            self.log("sweep error: %r" % exc)
 
     def run(self):
         if not self.link.running:
@@ -76,7 +88,7 @@ class Server:
             threading.Thread(target=self._schedule_loop, daemon=True).start()
         while self.link.running:
             time.sleep(2)
-            self._sweep()
+            self._guarded_sweep()
 
     def queue(self, frames):
         with self.lock:
@@ -89,7 +101,11 @@ class Server:
             if frames is None:
                 time.sleep(0.2)
                 continue
-            self.link.send(frames)
+            try:
+                self.link.send(frames)
+            except Exception as exc:
+                self.log("TX failed, dropping %d frame(s): %r" % (len(frames), exc))
+                time.sleep(1)
 
     def _sweep(self):
         age = self.link.frame_time(True) * 2 + 8
