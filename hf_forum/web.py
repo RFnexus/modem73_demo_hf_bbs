@@ -109,6 +109,29 @@ def link_panel(client):
             % (PANEL, CAP, dot, err, esc(kiss), FIELD, esc(control), FIELD, BTN2, action))
 
 
+def rig_panel(client):
+    info = client.link.info()
+    if not info.get("rigctl"):
+        return ""
+    r = client.link.rig_read()
+    khz = "%.3f" % (r["hz"] / 1000.0) if r.get("hz") else ""
+    rows = []
+    if r.get("swr") is not None:
+        rows.append(("SWR", "%.2f" % r["swr"]))
+    if r.get("power") is not None:
+        rows.append(("Power", "%d%%" % round(r["power"] * 100)))
+    if r.get("strength") is not None:
+        rows.append(("S meter", "%+d dB" % int(r["strength"])))
+    stats = "".join('<div class="flex justify-between gap-2"><span class="text-stone-500">%s</span>'
+                    '<span class="tabular-nums">%s</span></div>' % (k, esc(v)) for k, v in rows)
+    return ('<div class="%s"><div class="%s">RIG</div>'
+            '<form method="post" action="/rig" class="p-2 flex gap-1">'
+            '<input name="khz" value="%s" placeholder="kHz" class="%s">'
+            '<button class="%s">Set</button></form>'
+            '<div class="px-3 pb-3 space-y-1 text-xs">%s</div></div>'
+            % (PANEL, CAP, esc(khz), FIELD, BTN, stats))
+
+
 def me_panel(client):
     return ('<div class="%s"><div class="%s">MY STATION</div>'
             '<form method="post" action="/me" class="p-2 space-y-1">'
@@ -152,13 +175,13 @@ def sidebar(client):
         '<select name="mode" class="%s bg-white">%s</select>'
         '<button class="%s">Set</button></form>'
         '<div class="px-3 pb-3 space-y-1 text-xs">%s</div></div>'
-        '%s%s'
+        '%s%s%s'
         '<div class="%s p-1"><a href="/" class="%s">Threads</a>'
         '<a href="/new" class="%s">New thread</a></div>'
         % (PANEL, CAP, picks, FIELD, BTN,
            activity(client),
            PANEL, CAP, FIELD, opts, BTN, stats,
-           link_panel(client), me_panel(client),
+           rig_panel(client), link_panel(client), me_panel(client),
            PANEL, LINK, LINK))
 
 
@@ -490,6 +513,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.redirect("/status?m=" + urllib.parse.quote(note))
             if parts == ["link"]:
                 return self.link_action(fields)
+            if parts == ["rig"]:
+                try:
+                    khz = float(fields.get("khz", "0"))
+                except ValueError:
+                    khz = 0
+                if khz <= 0:
+                    note = "Enter a frequency in kHz"
+                elif self.client.link.set_freq(round(khz * 1000)):
+                    note = "Tuned %.3f kHz" % khz
+                else:
+                    note = "The rig refused that frequency"
+                return self.redirect("/status?m=" + urllib.parse.quote(note))
             if parts == ["me"]:
                 notes = []
                 call = fields.get("call", "")

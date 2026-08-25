@@ -45,6 +45,7 @@ def main():
     ap.add_argument("--db", default="forum.db")
     ap.add_argument("--http", default="127.0.0.1:8080")
     ap.add_argument("--name", default="HF FORUM")
+    ap.add_argument("--schedule", help="JSON file of UTC hour rules for automatic retuning")
     ap.add_argument("--no-browser", action="store_true")
     args = ap.parse_args()
 
@@ -55,6 +56,8 @@ def main():
             stamp("cannot reach the modem, giving up")
             return sys.exit(1)
         srv = server_mod.Server(link, Store(args.db), call, args.name, stamp)
+        if args.schedule:
+            srv.load_schedule(args.schedule)
         return srv.run()
 
     cli = client_mod.Client(link, args.call, args.peer, tries=args.tries, log=stamp)

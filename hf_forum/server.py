@@ -1,3 +1,4 @@
+import json
 import threading
 import time
 
@@ -21,13 +22,58 @@ class Server:
         self.sent = {}
         self.lock = threading.Lock()
         self.txq = []
+        self.schedule = []
+        self.tuned_khz = None
         link.on_frame = self.on_frame
+
+    def load_schedule(self, path):
+        if not path:
+            return
+        with open(path) as fh:
+            self.schedule = json.load(fh)
+        self.log("schedule loaded from %s, %d rule(s)" % (path, len(self.schedule)))
+
+    def scheduled_khz(self, hour):
+        for rule in self.schedule:
+            lo, hi = rule.get("from", 0), rule.get("to", 23)
+            if not lo <= hour <= hi:
+                continue
+            parity = rule.get("parity")
+            if parity == "even" and hour % 2:
+                continue
+            if parity == "odd" and not hour % 2:
+                continue
+            return int(rule["khz"]), rule.get("note", "")
+        return None, ""
+
+    def _schedule_loop(self):
+        while self.link.running:
+            time.sleep(20)
+            if not self.schedule:
+                continue
+            hour = time.gmtime().tm_hour
+            khz, note = self.scheduled_khz(hour)
+            if khz is None or khz == self.tuned_khz:
+                continue
+            if not self.link.info().get("rigctl"):
+                continue
+            with self.lock:
+                busy = bool(self.txq) or bool(self.inbox.parts)
+            if busy:
+                continue
+            if self.link.set_freq(khz * 1000):
+                self.tuned_khz = khz
+                self.log("schedule: %02d:00 UTC, tuned %d kHz %s" % (hour, khz, note))
+            else:
+                self.log("schedule: failed to tune %d kHz" % khz)
 
     def run(self):
         if not self.link.running:
             self.link.start()
         self.log("%s listening as %s (id %04x)" % (self.name, self.call, self.id))
         threading.Thread(target=self._tx_loop, daemon=True).start()
+        if self.schedule:
+            threading.Thread(target=self._schedule_loop, daemon=True).start()
         while self.link.running:
             time.sleep(2)
             self._sweep()

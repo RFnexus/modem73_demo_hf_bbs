@@ -5,3 +5,5 @@ __pycache__/
 demo.sh
 selftest.py
 idea/
+misc/
+misc

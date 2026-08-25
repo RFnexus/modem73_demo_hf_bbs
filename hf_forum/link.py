@@ -171,6 +171,8 @@ class Modem73Link:
         self.mode = None
         self.running = False
         self.error = ""
+        self._rig = {}
+        self._rig_at = 0.0
 
     def set_call(self, call):
         self.call = call.upper()
@@ -334,12 +336,43 @@ class Modem73Link:
                 return
             time.sleep(0.75)
 
+    def rigctl(self, cmd):
+        r = self.control.call({"cmd": "rigctl", "command": cmd}, timeout=6)
+        return r.get("response", "") if r.get("ok") else ""
+
+    def _rig_value(self, cmd):
+        for line in self.rigctl(cmd).splitlines():
+            line = line.strip()
+            if line and not line.startswith("RPRT") and not line.startswith("ERR"):
+                try:
+                    return float(line)
+                except ValueError:
+                    return None
+        return None
+
+    def rig_read(self, max_age=6.0):
+        if not self.running:
+            return {}
+        now = time.time()
+        if now - self._rig_at < max_age:
+            return self._rig
+        out = {"hz": self._rig_value("f"), "swr": self._rig_value("l SWR"),
+               "power": self._rig_value("l RFPOWER"),
+               "strength": self._rig_value("l STRENGTH")}
+        self._rig, self._rig_at = out, now
+        return out
+
+    def set_freq(self, hz):
+        reply = self.rigctl("F %d" % int(hz))
+        self._rig_at = 0.0
+        return "RPRT 0" in reply or reply.strip() == ""
+
     def info(self):
         if not self.running:
             return {"mode": "-", "profile": self.name, "connected": False,
                     "error": self.error, "mtu": self.mtu_big, "short_mtu": self.mtu_small,
                     "snr": 0.0, "state": "offline", "occupancy": 0, "population": 0,
-                    "rx": 0, "csma": False}
+                    "rx": 0, "csma": False, "rigctl": False}
         st = self.control.call({"cmd": "get_status"}, timeout=5) or self.control.status
         cfg = self.control.config
         return {"mode": cfg.get("modulation", self.name),
@@ -350,4 +383,5 @@ class Modem73Link:
                 "state": st.get("channel_state", "?"),
                 "occupancy": st.get("occupancy_pct", 0),
                 "population": st.get("population", 0),
-                "rx": st.get("rx_frame_count", 0), "csma": cfg.get("csma_enabled", False)}
+                "rx": st.get("rx_frame_count", 0), "csma": cfg.get("csma_enabled", False),
+                "rigctl": bool(st.get("rigctl_connected", False))}
